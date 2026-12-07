@@ -1,8 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import AdminSidebar from "../Component/AdminSidebar";
 import { Menu, X, Download, Eye, Trash2, Edit2 } from "lucide-react";
+import SlabVoucherDetails from "./SlabVoucherDetails";
+
+const VoucherDetailsButton = ({ customer, onClick, className }) => (
+  <button
+    type="button"
+    onClick={() => onClick(customer.owner_number)}
+    className={className}
+    aria-label={`View voucher details for ${customer.shop_name || customer.owner_number}`}
+  >
+    <Eye className="w-4 h-4" aria-hidden="true" /> Voucher Details
+  </button>
+);
 
 const SlabDashboard = () => {
   const [customers, setCustomers] = useState([]);
@@ -11,6 +22,7 @@ const SlabDashboard = () => {
   const [soFilter, setSoFilter] = useState("All");
   const [loading, setLoading] = useState(true);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [voucherOwnerNumber, setVoucherOwnerNumber] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -18,6 +30,7 @@ const SlabDashboard = () => {
   const [customerToEdit, setCustomerToEdit] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
   const user = JSON.parse(localStorage.getItem("pos-user") || "{}");
+  const isAdmin = typeof user.role === "string" && user.role.trim().toLowerCase() === "super admin";
 
   // Fetch Data
   const fetchCustomers = async () => {
@@ -305,12 +318,16 @@ const SlabDashboard = () => {
                         <td className="p-3">{c.so_zone || "-"}</td>
                         <td className="p-3 text-right font-semibold">{c.lifetime_quantity}</td>
                         <td className="p-3 text-center flex justify-center gap-2">
-                          <button
-                            onClick={() => openModal(c)}
-                            className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1"
-                          >
-                            <Eye className="w-3 h-3" /> View
-                          </button>
+                          {isAdmin && c.owner_number && c.owner_number !== "-" ? (
+                            <VoucherDetailsButton customer={c} onClick={setVoucherOwnerNumber} className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1" />
+                          ) : (
+                            <button
+                              onClick={() => openModal(c)}
+                              className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1"
+                            >
+                              <Eye className="w-3 h-3" /> View
+                            </button>
+                          )}
                           {user.role === "super admin" && (
                             <>
                               <button
@@ -351,12 +368,16 @@ const SlabDashboard = () => {
                         <p className="text-sm text-gray-600"><strong>Phone:</strong> {c.owner_number}</p>
                         <p className="text-sm text-gray-600"><strong>SO:</strong> {c.so_name} ({c.so_zone})</p>
                         <div className="mt-3 flex flex-col gap-2">
-                          <button
-                            onClick={() => openModal(c)}
-                            className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2"
-                          >
-                            <Eye className="w-4 h-4" /> View Transactions
-                          </button>
+                          {isAdmin && c.owner_number && c.owner_number !== "-" ? (
+                            <VoucherDetailsButton customer={c} onClick={setVoucherOwnerNumber} className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2" />
+                          ) : (
+                            <button
+                              onClick={() => openModal(c)}
+                              className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2"
+                            >
+                              <Eye className="w-4 h-4" /> View Transactions
+                            </button>
+                          )}
                           {user.role === "super admin" && (
                             <>
                               <button
@@ -383,6 +404,13 @@ const SlabDashboard = () => {
           </div>
         </div>
       </div>
+
+      {isAdmin && voucherOwnerNumber && (
+        <SlabVoucherDetails
+          ownerNumber={voucherOwnerNumber}
+          onClose={() => setVoucherOwnerNumber(null)}
+        />
+      )}
 
       {/* Transaction Modal */}
       {isModalOpen && (
