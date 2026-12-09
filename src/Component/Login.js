@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast"; // Import react-hot-toast
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 const LoginForm = () => {
   const [formData, setFormData] = useState({
@@ -10,6 +10,7 @@ const LoginForm = () => {
   });
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -32,6 +33,13 @@ const LoginForm = () => {
       // Save user information in localStorage
       const user = response.data.user;
       localStorage.setItem("pos-user", JSON.stringify(user));
+      localStorage.removeItem("slab-photo-session");
+      if (response.data.slabPhotoToken) {
+        localStorage.setItem("slab-photo-session", JSON.stringify({
+          userId: user._id,
+          token: response.data.slabPhotoToken,
+        }));
+      }
       localStorage.setItem(
         "attendance-user",
         JSON.stringify({ _id: user.attendance_id })
@@ -45,7 +53,15 @@ const LoginForm = () => {
       setIsLoading(false);
 
       // Redirect to home page if logged in
-      navigate("/home");
+      const reportPath = state?.voucherPhotoReport;
+      if (reportPath === "/slab-report" || reportPath === "/jdot-slab-report") {
+        navigate(reportPath, {
+          replace: true,
+          state: { reopenVoucherPhotos: true, ownerNumber: state.ownerNumber },
+        });
+      } else {
+        navigate("/home");
+      }
     } catch (error) {
       toast.error(
         error.response ? error.response.data.message : "Something went wrong!",

@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import AdminSidebar from "../Component/AdminSidebar";
 import { Menu, X, Download, Eye, Trash2, Edit2 } from "lucide-react";
+import SlabVoucherDetails from "./SlabVoucherDetails";
 
 const JdotSlabDashboard = () => {
+  const { pathname, state } = useLocation();
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [zoneFilter, setZoneFilter] = useState("All");
   const [soFilter, setSoFilter] = useState("All");
@@ -15,10 +19,20 @@ const JdotSlabDashboard = () => {
   const [editQuantity, setEditQuantity] = useState("");
   const [customerToEdit, setCustomerToEdit] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [voucherDetails, setVoucherDetails] = useState(null);
 
   const user = useMemo(() => {
     return JSON.parse(localStorage.getItem("pos-user") || "{}");
   }, []);
+  const role = String(user.role || "").trim().toLowerCase();
+  const isSalesOfficer = role === "so";
+  const canOpenVoucherDetails = role === "super admin" || isSalesOfficer;
+
+  useEffect(() => {
+    if (!isSalesOfficer || !state?.reopenVoucherPhotos) return;
+    setVoucherDetails({ ownerNumber: state.ownerNumber ?? null });
+    navigate(pathname, { replace: true, state: null });
+  }, [isSalesOfficer, navigate, pathname, state]);
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -162,6 +176,10 @@ const JdotSlabDashboard = () => {
   };
 
   const openModal = async (customer) => {
+    if (canOpenVoucherDetails && customer.owner_number && customer.owner_number !== "-") {
+      setVoucherDetails({ ownerNumber: customer.owner_number });
+      return;
+    }
     setSelectedCustomer(customer);
     setIsModalOpen(true);
 
@@ -264,6 +282,16 @@ const JdotSlabDashboard = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
               Lifetime Customer Summary
             </h1>
+
+            {isSalesOfficer && (
+              <button
+                type="button"
+                onClick={() => setVoucherDetails({ ownerNumber: null })}
+                className="rounded-lg border border-blue-600 bg-white px-4 py-2 font-medium text-blue-700 hover:bg-blue-50"
+              >
+                My submitted vouchers
+              </button>
+            )}
 
             <button
               onClick={exportToExcel}
@@ -427,7 +455,7 @@ const JdotSlabDashboard = () => {
                             onClick={() => openModal(c)}
                             className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1"
                           >
-                            <Eye className="w-3 h-3" /> View
+                            <Eye className="w-3 h-3" /> {canOpenVoucherDetails ? "Voucher Details" : "View"}
                           </button>
 
                           {user.role === "super admin" && (
@@ -488,7 +516,7 @@ const JdotSlabDashboard = () => {
                             onClick={() => openModal(c)}
                             className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2"
                           >
-                            <Eye className="w-4 h-4" /> View Transactions
+                            <Eye className="w-4 h-4" /> {canOpenVoucherDetails ? "Voucher Details" : "View Transactions"}
                           </button>
 
                           {user.role === "super admin" && (
@@ -518,6 +546,15 @@ const JdotSlabDashboard = () => {
           </div>
         </div>
       </div>
+
+      {voucherDetails && (
+        <SlabVoucherDetails
+          isJdot
+          ownerNumber={voucherDetails.ownerNumber}
+          salesOfficerId={isSalesOfficer ? user._id : undefined}
+          onClose={() => setVoucherDetails(null)}
+        />
+      )}
 
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60">

@@ -67,6 +67,7 @@ const Profile = () => {
           <button
             onClick={() => {
               localStorage.removeItem("pos-user");
+              localStorage.removeItem("slab-photo-session");
               navigate("/login");
             }}
             className="text-2xl font-semibold text-center mb-4"

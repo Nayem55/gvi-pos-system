@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import AdminSidebar from "../Component/AdminSidebar";
 import { Menu, X, Download, Eye, Trash2, Edit2 } from "lucide-react";
@@ -16,6 +17,8 @@ const VoucherDetailsButton = ({ customer, onClick, className }) => (
 );
 
 const SlabDashboard = () => {
+  const { pathname, state } = useLocation();
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [filteredCustomers, setFilteredCustomers] = useState([]);
   const [zoneFilter, setZoneFilter] = useState("All");
@@ -23,6 +26,7 @@ const SlabDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [voucherOwnerNumber, setVoucherOwnerNumber] = useState(null);
+  const [showMyVouchers, setShowMyVouchers] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -31,6 +35,19 @@ const SlabDashboard = () => {
   const [showFilters, setShowFilters] = useState(false);
   const user = JSON.parse(localStorage.getItem("pos-user") || "{}");
   const isAdmin = typeof user.role === "string" && user.role.trim().toLowerCase() === "super admin";
+  const isSalesOfficer = typeof user.role === "string" && user.role.trim().toLowerCase() === "so";
+
+  useEffect(() => {
+    if (!isSalesOfficer || !state?.reopenVoucherPhotos) return;
+    setVoucherOwnerNumber(state.ownerNumber ?? null);
+    setShowMyVouchers(true);
+    navigate(pathname, { replace: true, state: null });
+  }, [isSalesOfficer, navigate, pathname, state]);
+
+  const viewVoucherDetails = (ownerNumber) => {
+    setVoucherOwnerNumber(ownerNumber);
+    setShowMyVouchers(isSalesOfficer);
+  };
 
   // Fetch Data
   const fetchCustomers = async () => {
@@ -207,6 +224,15 @@ const SlabDashboard = () => {
             <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
               Lifetime Customer Summary
             </h1>
+            {isSalesOfficer && (
+              <button
+                type="button"
+                onClick={() => viewVoucherDetails(null)}
+                className="rounded-lg border border-blue-600 bg-white px-4 py-2 font-medium text-blue-700 hover:bg-blue-50"
+              >
+                My submitted vouchers
+              </button>
+            )}
             <button
               onClick={exportToExcel}
               className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg shadow-md transition"
@@ -318,8 +344,8 @@ const SlabDashboard = () => {
                         <td className="p-3">{c.so_zone || "-"}</td>
                         <td className="p-3 text-right font-semibold">{c.lifetime_quantity}</td>
                         <td className="p-3 text-center flex justify-center gap-2">
-                          {isAdmin && c.owner_number && c.owner_number !== "-" ? (
-                            <VoucherDetailsButton customer={c} onClick={setVoucherOwnerNumber} className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1" />
+                          {(isAdmin || isSalesOfficer) && c.owner_number && c.owner_number !== "-" ? (
+                            <VoucherDetailsButton customer={c} onClick={viewVoucherDetails} className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1.5 rounded-full flex items-center gap-1" />
                           ) : (
                             <button
                               onClick={() => openModal(c)}
@@ -368,8 +394,8 @@ const SlabDashboard = () => {
                         <p className="text-sm text-gray-600"><strong>Phone:</strong> {c.owner_number}</p>
                         <p className="text-sm text-gray-600"><strong>SO:</strong> {c.so_name} ({c.so_zone})</p>
                         <div className="mt-3 flex flex-col gap-2">
-                          {isAdmin && c.owner_number && c.owner_number !== "-" ? (
-                            <VoucherDetailsButton customer={c} onClick={setVoucherOwnerNumber} className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2" />
+                          {(isAdmin || isSalesOfficer) && c.owner_number && c.owner_number !== "-" ? (
+                            <VoucherDetailsButton customer={c} onClick={viewVoucherDetails} className="w-full bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 rounded-lg flex items-center justify-center gap-2" />
                           ) : (
                             <button
                               onClick={() => openModal(c)}
@@ -405,10 +431,14 @@ const SlabDashboard = () => {
         </div>
       </div>
 
-      {isAdmin && voucherOwnerNumber && (
+      {((isAdmin && voucherOwnerNumber) || (isSalesOfficer && showMyVouchers)) && (
         <SlabVoucherDetails
           ownerNumber={voucherOwnerNumber}
-          onClose={() => setVoucherOwnerNumber(null)}
+          salesOfficerId={isSalesOfficer ? user._id : undefined}
+          onClose={() => {
+            setVoucherOwnerNumber(null);
+            setShowMyVouchers(false);
+          }}
         />
       )}
 

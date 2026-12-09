@@ -1,5 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { uploadSlabPhoto } from "../utils/uploadSlabPhoto";
+
+const apiUrl = "http://175.29.181.245:2001";
+const photoFields = [
+  { field: "shop_image", label: "Shop photo" },
+  { field: "product_image", label: "Product photo" },
+];
+
+function getPhotoToken(userId) {
+  try {
+    const session = JSON.parse(localStorage.getItem("slab-photo-session"));
+    return session?.userId === userId ? session?.token : null;
+  } catch {
+    return null;
+  }
+}
 
 const getPhotoUrl = (value) => {
   if (typeof value !== "string") return null;
@@ -11,12 +28,34 @@ const getPhotoUrl = (value) => {
   }
 };
 
-function VoucherCard({ voucher }) {
-  const photos = [
-    { label: "Shop photo", url: getPhotoUrl(voucher.shop_image) },
-    { label: "Product photo", url: getPhotoUrl(voucher.product_image) },
-  ].filter(({ url }) => url);
-  const products = Array.isArray(voucher.products) ? voucher.products : [];
+function VoucherCard({ voucher, savePhoto }) {
+  const [savingField, setSavingField] = useState(null);
+  const [photoMessage, setPhotoMessage] = useState("");
+  const photos = photoFields.map(({ field, label }) => ({
+    field, label, url: getPhotoUrl(voucher[field]),
+  })).filter(({ url }) => savePhoto || url);
+  const products = Array.isArray(voucher.products)
+    ? voucher.products
+    : voucher.product_name
+      ? [{ product_name: voucher.product_name, quantity: voucher.quantity }]
+      : [];
+
+  const handlePhoto = async (event, field, label) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || savingField) return;
+
+    setSavingField(field);
+    setPhotoMessage("");
+    try {
+      await savePhoto(voucher._id, field, file);
+      setPhotoMessage(`${label} saved.`);
+    } catch (error) {
+      setPhotoMessage(error.response?.data?.error?.message || error.message);
+    } finally {
+      setSavingField(null);
+    }
+  };
 
   return (
     <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -26,7 +65,7 @@ function VoucherCard({ voucher }) {
           <p className="mt-1 text-sm text-gray-600">Sale date {voucher.sale_date || "unavailable"}</p>
         </div>
         <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800">
-          {voucher.purchase_quantity ?? "—"} units
+          {voucher.purchase_quantity ?? voucher.quantity ?? "—"} units
         </span>
       </div>
       <div className="grid gap-6 p-5 lg:grid-cols-2">
@@ -60,31 +99,67 @@ function VoucherCard({ voucher }) {
           <h3 className="mb-2 text-sm font-semibold text-gray-900">Voucher photos</h3>
           {photos.length ? (
             <div className="grid grid-cols-2 gap-3">
-              {photos.map(({ label, url }) => (
-                <a
-                  key={label}
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="overflow-hidden rounded-lg border border-gray-200 text-blue-700 hover:border-blue-500"
-                >
-                  <img src={url} alt={label} loading="lazy" className="h-36 w-full bg-gray-50 object-contain" />
-                  <span className="block px-3 py-2 text-sm font-medium">Open {label.toLowerCase()}</span>
-                </a>
+              {photos.map(({ field, label, url }) => (
+                <div key={field} className="min-w-0 space-y-2">
+                  {url ? (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block overflow-hidden rounded-lg border border-gray-200 text-blue-700 hover:border-blue-500"
+                    >
+                      <img src={url} alt={label} loading="lazy" className="h-36 w-full bg-gray-50 object-contain" />
+                      <span className="block px-3 py-2 text-sm font-medium">Open {label.toLowerCase()}</span>
+                    </a>
+                  ) : <p className="text-sm text-gray-600">No {label.toLowerCase()} attached.</p>}
+                  {savePhoto && (
+                    <label className="block text-sm font-medium text-gray-800">
+                      {savingField === field ? "Saving…" : `${url ? "Replace" : "Add"} ${label.toLowerCase()}`}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={Boolean(savingField)}
+                        onChange={(event) => handlePhoto(event, field, label)}
+                        className="mt-1 block w-full text-xs"
+                      />
+                    </label>
+                  )}
+                </div>
               ))}
             </div>
           ) : <p className="text-sm text-gray-600">No photos attached to this voucher.</p>}
+          {savePhoto && <p role="status" className="mt-2 text-sm text-gray-700">{photoMessage}</p>}
         </div>
       </div>
     </article>
   );
 }
 
-export default function SlabVoucherDetails({ ownerNumber, onClose }) {
+export default function SlabVoucherDetails({ ownerNumber, salesOfficerId, isJdot = false, onClose }) {
   const dialogRef = useRef(null);
   const [vouchers, setVouchers] = useState([]);
   const [status, setStatus] = useState("loading");
   const [request, setRequest] = useState(0);
+  const isOwnVouchers = Boolean(salesOfficerId);
+  const token = isOwnVouchers ? getPhotoToken(salesOfficerId) : null;
+  const ownVouchersPath = isJdot ? "my-jdot-slab-vouchers" : "my-slab-vouchers";
+  const customerPath = isJdot ? "jdot-customer-transactions" : "customer-transactions";
+  const listPath = isOwnVouchers ? ownVouchersPath : customerPath;
+
+  const savePhoto = async (voucherId, field, file) => {
+    const url = await uploadSlabPhoto(file);
+    const response = await fetch(`${apiUrl}/${ownVouchersPath}/${encodeURIComponent(voucherId)}/photos`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ [field]: url }),
+    });
+    const data = await response.json();
+    if (response.status === 401) setStatus("sign-in");
+    if (!response.ok) throw new Error(data.message || "Could not save the photo.");
+    setVouchers((current) => current.map((voucher) =>
+      voucher._id === voucherId ? { ...voucher, [field]: data[field] } : voucher
+    ));
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -108,10 +183,20 @@ export default function SlabVoucherDetails({ ownerNumber, onClose }) {
 
     async function loadVouchers() {
       try {
-        const params = new URLSearchParams({ owner_number: ownerNumber });
-        const response = await fetch(`http://175.29.181.245:2001/customer-transactions?${params}`, {
+        const params = new URLSearchParams();
+        if (ownerNumber) params.set("owner_number", ownerNumber);
+        const response = await fetch(`${apiUrl}/${listPath}?${params}`, {
           signal: controller.signal,
+          headers: isOwnVouchers && token ? { Authorization: `Bearer ${token}` } : undefined,
         });
+        if (isOwnVouchers && response.status === 404) {
+          if (!controller.signal.aborted) setStatus("unavailable");
+          return;
+        }
+        if (isOwnVouchers && response.status === 401) {
+          if (!controller.signal.aborted) setStatus("sign-in");
+          return;
+        }
         if (!response.ok) throw new Error("Could not load vouchers");
         const data = await response.json();
         if (!Array.isArray(data)) throw new Error("Invalid voucher response");
@@ -126,7 +211,7 @@ export default function SlabVoucherDetails({ ownerNumber, onClose }) {
 
     loadVouchers();
     return () => controller.abort();
-  }, [ownerNumber, request]);
+  }, [isOwnVouchers, listPath, ownerNumber, request, token]);
 
   return (
     <dialog
@@ -138,10 +223,16 @@ export default function SlabVoucherDetails({ ownerNumber, onClose }) {
       <div className="flex h-full flex-col">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 bg-white px-4 py-4 md:px-8">
           <div>
-            <h2 id="slab-voucher-details-title" className="text-xl font-bold text-gray-900">Slab Voucher Details</h2>
+            <h2 id="slab-voucher-details-title" className="text-xl font-bold text-gray-900">
+              {isOwnVouchers
+                ? (isJdot ? "My Submitted Jdot Vouchers" : "My Submitted Vouchers")
+                : (isJdot ? "Jdot Slab Voucher Details" : "Slab Voucher Details")}
+            </h2>
             <p className="mt-1 text-sm text-gray-600">
-              Owner number {ownerNumber}{status === "ready" && ` · ${vouchers.length} ${vouchers.length === 1 ? "voucher" : "vouchers"}`}
+              {ownerNumber && `Owner number ${ownerNumber}`}
+              {status === "ready" && `${ownerNumber ? " · " : ""}${vouchers.length} ${vouchers.length === 1 ? "voucher" : "vouchers"}`}
             </p>
+            {isOwnVouchers && <p className="mt-1 text-sm text-gray-600">Photos are saved as soon as the upload finishes.</p>}
           </div>
           <button
             type="button"
@@ -153,6 +244,23 @@ export default function SlabVoucherDetails({ ownerNumber, onClose }) {
         </header>
         <div role="region" aria-label="Voucher list" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 md:p-8">
           {status === "loading" && <p role="status">Loading vouchers…</p>}
+          {status === "sign-in" && (
+            <p role="status" className="rounded-lg border bg-white p-5 text-gray-700">
+              Your current session needs to be renewed to edit voucher photos.{" "}
+              <Link
+                to="/login"
+                state={{ voucherPhotoReport: isJdot ? "/jdot-slab-report" : "/slab-report", ownerNumber }}
+                className="font-medium text-blue-700 underline"
+              >
+                Sign in and return here
+              </Link>
+            </p>
+          )}
+          {status === "unavailable" && (
+            <p role="status" className="rounded-lg border bg-white p-5 text-gray-700">
+              Voucher photo editing isn’t available on this server yet.
+            </p>
+          )}
           {status === "error" && (
             <div className="rounded-lg border border-red-200 bg-white p-4">
               <p role="alert" className="text-red-700">Could not load vouchers. Please try again.</p>
@@ -164,9 +272,11 @@ export default function SlabVoucherDetails({ ownerNumber, onClose }) {
           {status === "ready" && (
             vouchers.length ? (
               <div className="space-y-4">
-                {vouchers.map((voucher, index) => <VoucherCard key={voucher._id || index} voucher={voucher} />)}
+                {vouchers.map((voucher, index) => (
+                  <VoucherCard key={voucher._id || index} voucher={voucher} savePhoto={isOwnVouchers ? savePhoto : undefined} />
+                ))}
               </div>
-            ) : <p className="rounded-lg border bg-white p-5 text-gray-600">No vouchers found for this owner.</p>
+            ) : <p className="rounded-lg border bg-white p-5 text-gray-600">No submitted vouchers found.</p>
           )}
         </div>
       </div>

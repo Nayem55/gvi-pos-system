@@ -1,3 +1,4 @@
+import SlabVoucherImages from "./SlabVoucherImages";
 import { useState, useEffect } from "react";
 import dayjs from "dayjs";
 import axios from "axios";
@@ -19,9 +20,9 @@ export default function JdotSlabVoucher({ stock, setStock }) {
   const [selectedDate, setSelectedDate] = useState(
     dayjs().format("YYYY-MM-DD")
   );
-  const [imageFile, setImageFile] = useState(null);
   const [imageUrl, setImageUrl] = useState("");
   const [imageUrl1, setImageUrl1] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("pos-user"));
@@ -128,135 +129,11 @@ export default function JdotSlabVoucher({ stock, setStock }) {
     setCustomerSuggestions([]);
   };
 
-  const compressImage = (file, maxWidth, maxHeight, quality) => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.src = event.target.result;
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          let width = img.width;
-          let height = img.height;
-
-          if (width > height) {
-            if (width > maxWidth) {
-              height *= maxWidth / width;
-              width = maxWidth;
-            }
-          } else {
-            if (height > maxHeight) {
-              width *= maxHeight / height;
-              height = maxHeight;
-            }
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, width, height);
-
-          canvas.toBlob(
-            (blob) => {
-              resolve(
-                new File([blob], file.name, {
-                  type: "image/jpeg",
-                  lastModified: Date.now(),
-                })
-              );
-            },
-            "image/jpeg",
-            quality
-          );
-        };
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const handleShopImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (!file.type.match("image.*")) {
-      toast.error("Please select an image file");
-      return;
-    }
-
-    try {
-      toast.loading("Processing image...", { id: "image-upload" });
-      const compressedFile = await compressImage(file, 250, 250, 0.7);
-      setImageFile(compressedFile);
-
-      const formData = new FormData();
-      formData.append("file", compressedFile);
-      formData.append("upload_preset", "Warehouse");
-
-      const res = await axios.post(
-        "https://api.cloudinary.com/v1_1/dodxop7lz/image/upload",
-        formData,
-        {
-          onUploadProgress: (progressEvent) => {
-            const percentCompleted = Math.round(
-              (progressEvent.loaded * 100) / progressEvent.total
-            );
-            toast.loading(`Uploading: ${percentCompleted}%`, {
-              id: "image-upload",
-            });
-          },
-        }
-      );
-
-      toast.success("Image uploaded successfully", { id: "image-upload" });
-      setImageUrl(res.data.secure_url);
-    } catch (err) {
-      console.error(err);
-      toast.error("Image upload failed", { id: "image-upload" });
-    }
-  };
-
-  const handleProductImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (!file.type.match("image.*")) {
-      toast.error("Please select an image file");
-      return;
-    }
-
-    try {
-      toast.loading("Processing image...", { id: "image-upload" });
-      const compressedFile = await compressImage(file, 250, 250, 0.7);
-      setImageFile(compressedFile);
-
-      const formData = new FormData();
-      formData.append("file", compressedFile);
-      formData.append("upload_preset", "Warehouse");
-
-      const res = await axios.post(
-        "https://api.cloudinary.com/v1_1/dodxop7lz/image/upload",
-        formData,
-        {
-          onUploadProgress: (progressEvent) => {
-            const percentCompleted = Math.round(
-              (progressEvent.loaded * 100) / progressEvent.total
-            );
-            toast.loading(`Uploading: ${percentCompleted}%`, {
-              id: "image-upload",
-            });
-          },
-        }
-      );
-
-      toast.success("Image uploaded successfully", { id: "image-upload" });
-      setImageUrl1(res.data.secure_url);
-    } catch (err) {
-      console.error(err);
-      toast.error("Image upload failed", { id: "image-upload" });
-    }
-  };
-
   const validateForm = () => {
+    if (isUploadingImage) {
+      toast.error("Please wait for the image upload to finish");
+      return false;
+    }
     if (
       !ownerNumber ||
       ownerNumber.length !== 11 ||
@@ -336,7 +213,6 @@ export default function JdotSlabVoucher({ stock, setStock }) {
       setOwnerName("");
       setOwnerNumber("");
       setShopAddress("");
-      setImageFile(null);
       setImageUrl("");
       setImageUrl1("");
       setSelectedDate(dayjs().format("YYYY-MM-DD"));
@@ -440,6 +316,16 @@ export default function JdotSlabVoucher({ stock, setStock }) {
           />
         </div>
       </div>
+
+      <SlabVoucherImages
+        imageUrl={imageUrl}
+        setImageUrl={setImageUrl}
+        imageUrl1={imageUrl1}
+        setImageUrl1={setImageUrl1}
+        isUploadingImage={isUploadingImage}
+        setIsUploadingImage={setIsUploadingImage}
+        isSubmitting={isSubmitting}
+      />
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -549,14 +435,14 @@ export default function JdotSlabVoucher({ stock, setStock }) {
 
       <button
         onClick={handleSubmit}
-        disabled={isSubmitting}
+        disabled={isSubmitting || isUploadingImage}
         className={`w-full py-2 rounded-md text-white font-medium transition-colors ${
-          isSubmitting
+          isSubmitting || isUploadingImage
             ? "bg-gray-400 cursor-not-allowed"
             : "bg-blue-600 hover:bg-blue-700"
         }`}
       >
-        {isSubmitting ? (
+        {isUploadingImage ? "Uploading image..." : isSubmitting ? (
           <span className="flex items-center justify-center gap-2">
             <svg
               className="animate-spin h-5 w-5 text-white"

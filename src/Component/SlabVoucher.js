@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+import SlabVoucherImages from "./SlabVoucherImages";
 
 export default function SlabVoucher({ stock, setStock }) {
   const [search, setSearch] = useState("");
@@ -141,116 +142,6 @@ export default function SlabVoucher({ stock, setStock }) {
     setShopCategory(customer.shop_category || "");
     setCustomerSuggestions([]);
   };
-
-  const compressImage = (file, maxWidth, maxHeight, quality) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          let width = img.width;
-          let height = img.height;
-
-          if (width > height) {
-            if (width > maxWidth) {
-              height *= maxWidth / width;
-              width = maxWidth;
-            }
-          } else {
-            if (height > maxHeight) {
-              width *= maxHeight / height;
-              height = maxHeight;
-            }
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            reject(new Error("Could not process the selected image"));
-            return;
-          }
-          ctx.drawImage(img, 0, 0, width, height);
-
-          canvas.toBlob(
-            (blob) => {
-              if (!blob) {
-                reject(new Error("Could not compress the selected image"));
-                return;
-              }
-              resolve(
-                new File([blob], file.name, {
-                  type: "image/jpeg",
-                  lastModified: Date.now(),
-                })
-              );
-            },
-            "image/jpeg",
-            quality
-          );
-        };
-        img.onerror = () => reject(new Error("Could not read the selected image"));
-        img.src = event.target.result;
-      };
-      reader.onerror = () => reject(new Error("Could not read the selected file"));
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const uploadImage = async (e, setUploadedImageUrl) => {
-    const input = e.target;
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
-      return;
-    }
-
-    try {
-      setIsUploadingImage(true);
-      toast.loading("Processing image...", { id: "image-upload" });
-      const compressedFile = await compressImage(file, 250, 250, 0.7);
-
-      const formData = new FormData();
-      formData.append("file", compressedFile);
-      formData.append("upload_preset", "Warehouse");
-
-      const res = await axios.post(
-        "https://api.cloudinary.com/v1_1/dodxop7lz/image/upload",
-        formData,
-        {
-          onUploadProgress: (progressEvent) => {
-            const progressMessage = progressEvent.total
-              ? `Uploading: ${Math.round((progressEvent.loaded * 100) / progressEvent.total)}%`
-              : "Uploading image...";
-            toast.loading(progressMessage, {
-              id: "image-upload",
-            });
-          },
-        }
-      );
-
-      if (!res.data?.secure_url) {
-        throw new Error("Cloudinary did not return an image URL");
-      }
-      toast.success("Image uploaded successfully", { id: "image-upload" });
-      setUploadedImageUrl(res.data.secure_url);
-    } catch (err) {
-      console.error(err);
-      const cloudinaryMessage = err.response?.data?.error?.message;
-      toast.error(cloudinaryMessage || err.message || "Image upload failed", {
-        id: "image-upload",
-      });
-    } finally {
-      setIsUploadingImage(false);
-    }
-  };
-
-  const handleShopImageUpload = (e) => uploadImage(e, setImageUrl);
-  const handleProductImageUpload = (e) => uploadImage(e, setImageUrl1);
 
   const validateForm = () => {
     if (isUploadingImage) {
@@ -462,48 +353,15 @@ export default function SlabVoucher({ stock, setStock }) {
         </div>
       </div>
 
-      <div className="rounded-md bg-white p-3 shadow-md">
-        <div className="mb-3">
-          <h2 className="font-bold text-gray-800">Voucher Images</h2>
-          <p className="text-xs text-gray-500">Upload up to 2 images for this report.</p>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {[
-            { label: "Shop Image", url: imageUrl, onChange: handleShopImageUpload, setUrl: setImageUrl },
-            { label: "Product Image", url: imageUrl1, onChange: handleProductImageUpload, setUrl: setImageUrl1 },
-          ].map((image, index) => (
-            <div key={image.label} className="rounded-md border border-gray-200 p-3">
-              <label className="mb-2 block text-sm font-medium text-gray-700">
-                {image.label} <span className="font-normal text-gray-400">({index + 1}/2)</span>
-              </label>
-              {image.url && (
-                <div className="mb-2 flex items-start gap-2">
-                  <img
-                    src={image.url}
-                    alt={image.label}
-                    className="h-20 w-20 rounded border object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => image.setUrl("")}
-                    disabled={isUploadingImage || isSubmitting}
-                    className="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={image.onChange}
-                disabled={isUploadingImage || isSubmitting}
-                className="block w-full text-xs text-gray-600 file:mr-2 file:rounded file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-medium file:text-blue-700 hover:file:bg-blue-100 disabled:opacity-50"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
+      <SlabVoucherImages
+        imageUrl={imageUrl}
+        setImageUrl={setImageUrl}
+        imageUrl1={imageUrl1}
+        setImageUrl1={setImageUrl1}
+        isUploadingImage={isUploadingImage}
+        setIsUploadingImage={setIsUploadingImage}
+        isSubmitting={isSubmitting}
+      />
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
