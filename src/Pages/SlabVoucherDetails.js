@@ -40,20 +40,29 @@ function VoucherCard({ voucher, savePhoto }) {
       ? [{ product_name: voucher.product_name, quantity: voucher.quantity }]
       : [];
 
-  const handlePhoto = async (event, field, label) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || savingField) return;
-
+  const handlePhotoChange = async (field, label, file) => {
+    if (savingField) return;
     setSavingField(field);
     setPhotoMessage("");
     try {
       await savePhoto(voucher._id, field, file);
-      setPhotoMessage(`${label} saved.`);
+      setPhotoMessage(file ? `${label} saved.` : `${label} removed.`);
     } catch (error) {
       setPhotoMessage(error.response?.data?.error?.message || error.message);
     } finally {
       setSavingField(null);
+    }
+  };
+
+  const handlePhotoUpload = (event, field, label) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) handlePhotoChange(field, label, file);
+  };
+
+  const handlePhotoRemoval = (field, label) => {
+    if (window.confirm(`Remove the ${label.toLowerCase()} from this voucher?`)) {
+      handlePhotoChange(field, label, null);
     }
   };
 
@@ -113,16 +122,28 @@ function VoucherCard({ voucher, savePhoto }) {
                     </a>
                   ) : <p className="text-sm text-gray-600">No {label.toLowerCase()} attached.</p>}
                   {savePhoto && (
-                    <label className="block text-sm font-medium text-gray-800">
-                      {savingField === field ? "Saving…" : `${url ? "Replace" : "Add"} ${label.toLowerCase()}`}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        disabled={Boolean(savingField)}
-                        onChange={(event) => handlePhoto(event, field, label)}
-                        className="mt-1 block w-full text-xs"
-                      />
-                    </label>
+                    <div className="space-y-2">
+                      <label className="block text-sm font-medium text-gray-800">
+                        {savingField === field ? "Saving…" : `${url ? "Replace" : "Add"} ${label.toLowerCase()}`}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={Boolean(savingField)}
+                          onChange={(event) => handlePhotoUpload(event, field, label)}
+                          className="mt-1 block w-full text-xs"
+                        />
+                      </label>
+                      {url && (
+                        <button
+                          type="button"
+                          disabled={Boolean(savingField)}
+                          onClick={() => handlePhotoRemoval(field, label)}
+                          className="rounded-md border border-red-200 px-2.5 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          Remove {label.toLowerCase()}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}
@@ -147,7 +168,7 @@ export default function SlabVoucherDetails({ ownerNumber, salesOfficerId, isJdot
   const listPath = isOwnVouchers ? ownVouchersPath : customerPath;
 
   const savePhoto = async (voucherId, field, file) => {
-    const url = await uploadSlabPhoto(file);
+    const url = file ? await uploadSlabPhoto(file) : null;
     const response = await fetch(`${apiUrl}/${ownVouchersPath}/${encodeURIComponent(voucherId)}/photos`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -155,7 +176,7 @@ export default function SlabVoucherDetails({ ownerNumber, salesOfficerId, isJdot
     });
     const data = await response.json();
     if (response.status === 401) setStatus("sign-in");
-    if (!response.ok) throw new Error(data.message || "Could not save the photo.");
+    if (!response.ok) throw new Error(data.message || (file ? "Could not save the photo." : "Could not remove the photo."));
     setVouchers((current) => current.map((voucher) =>
       voucher._id === voucherId ? { ...voucher, [field]: data[field] } : voucher
     ));

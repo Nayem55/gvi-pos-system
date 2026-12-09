@@ -53,7 +53,7 @@ export default function SlabVoucherImages({
     <div className="rounded-md bg-white p-3 shadow-md">
       <div className="mb-3">
         <h2 className="font-bold text-gray-800">Voucher Images</h2>
-        <p className="text-xs text-gray-500">Upload up to 2 images for this report.</p>
+        <p className="text-xs text-gray-500">Upload at least one photo to submit. You can attach a shop photo, a product photo, or both.</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {[

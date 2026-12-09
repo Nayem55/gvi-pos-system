@@ -172,6 +172,10 @@ export default function SlabVoucher({ stock, setStock }) {
       toast.error("Shop category is required");
       return false;
     }
+    if (!imageUrl && !imageUrl1) {
+      toast.error("Upload at least one shop or product photo to submit.");
+      return false;
+    }
     if (cart.length === 0) {
       toast.error("Cart is empty. Please add products.");
       return false;
